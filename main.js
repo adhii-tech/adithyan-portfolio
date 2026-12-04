@@ -108,7 +108,7 @@
     r.selectNodeContents(heroName);
     const w = r.getBoundingClientRect().width;
     if (!w) return;
-    heroName.style.fontSize = Math.min((avail / w) * 100, innerHeight * 0.42).toFixed(2) + "px";
+    heroName.style.fontSize = Math.min(((avail - 14) / w) * 100, innerHeight * 0.42).toFixed(2) + "px";
   }
 
   /* ----------------------------------------------------------
@@ -281,7 +281,7 @@
   }
 
   async function loadPortrait(sprites) {
-    const sources = ["assets/portrait.png", "assets/portrait.jpg", "assets/portrait.webp", "portrait.png"];
+    const sources = ["assets/portrait-full.jpg", "assets/portrait.png", "assets/portrait.jpg", "assets/portrait.webp", "portrait.png"];
     let img = null;
     for (const src of sources) {
       try {
@@ -303,41 +303,94 @@
     let data;
     try { data = g.getImageData(0, 0, w, h).data; } catch (_) { return null; }
 
-    let x0 = w, y0 = h, x1 = 0, y1 = 0;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if (data[(y * w + x) * 4 + 3] > 40) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
+    const total = w * h;
+
+    /* The original asset is a cut-out with a real alpha channel. The new
+       full photo is a normal JPG on a black studio backdrop, so key that
+       backdrop out while keeping dark interior detail (hair, shirt). */
+    let softAlpha = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] < 200) softAlpha++;
+    const cutout = softAlpha > total * 0.04;
+
+    const mask = new Uint8Array(total);
+    if (cutout) {
+      for (let i = 0; i < total; i++) mask[i] = data[i * 4 + 3] > 40 ? 1 : 0;
+    } else {
+      const DARK = 30;
+      const dark = new Uint8Array(total);
+      for (let i = 0; i < total; i++) {
+        const j = i * 4;
+        const l = 0.2126 * data[j] + 0.7152 * data[j + 1] + 0.0722 * data[j + 2];
+        dark[i] = l < DARK ? 1 : 0;
       }
+      const bg = new Uint8Array(total);
+      const queue = new Int32Array(total);
+      let qh = 0, qt = 0;
+      const seed = (i) => {
+        if (dark[i] && !bg[i]) { bg[i] = 1; queue[qt++] = i; }
+      };
+      for (let x = 0; x < w; x++) seed(x);
+      for (let y = 0; y < h - 1; y++) { seed(y * w); seed(y * w + w - 1); }
+      while (qh < qt) {
+        const i = queue[qh++];
+        const x = i % w, y = (i / w) | 0;
+        if (x > 0) seed(i - 1);
+        if (x < w - 1) seed(i + 1);
+        if (y > 0) seed(i - w);
+        if (y < h - 1) seed(i + w);
+      }
+      for (let i = 0; i < total; i++) mask[i] = bg[i] ? 0 : 1;
+    }
+
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!mask[y * w + x]) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
     }
     if (x1 < x0) return null;
 
+    const fullPhoto = !cutout;
     const bw = x1 - x0 + 1;
     const bh = y1 - y0 + 1;
     const cxPix = (x0 + x1) / 2;
     const cyPix = (y0 + y1) / 2;
-    const unit = Math.min(1.16 / bh, 1.8 / bw);
-    const step = Math.max(1, Math.round(Math.sqrt((bw * bh) / 9000)));
+    const unit = fullPhoto
+      ? Math.min(1.85 / bh, 2.1 / bw)
+      : Math.min(1.16 / bh, 1.8 / bw);
+    const lift = fullPhoto ? -0.15 : 0;
+    const targetPts = fullPhoto ? 15000 : 9000;
+    const step = Math.max(1, Math.round(Math.sqrt((bw * bh) / targetPts)));
 
     const pts = [];
     for (let y = y0; y <= y1; y += step) {
       for (let x = x0; x <= x1; x += step) {
+        if (!mask[y * w + x]) continue;
         const i = (y * w + x) * 4;
-        if (data[i + 3] < 40) continue;
         const lum = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
         const t = Math.pow(clamp((lum - 0.06) / 0.88, 0, 1), 0.82);
         const idx = Math.min(ASCII_RAMP_LEN - 1, Math.max(0, Math.floor(t * (ASCII_RAMP_LEN - 1))));
         const v = Math.round(40 + t * 215);
         const pxX = (x - cxPix) * unit;
-        const pxY = (cyPix - y) * unit;
+        const pxY = (cyPix - y) * unit + lift;
         let eye = 0;
-        // rough eye boxes (face-relative)
-        const exL = (pxX + 0.17) / 0.12, eyL = (pxY - 0.14) / 0.07;
-        const exR = (pxX - 0.17) / 0.12, eyR = (pxY - 0.14) / 0.07;
-        if (exL*exL + eyL*eyL < 1) eye = 1;
-        else if (exR*exR + eyR*eyR < 1) eye = 2;
+        if (fullPhoto) {
+          // eye positions measured relative to the photo's subject bounds
+          const nx = (x - x0) / bw;
+          const ny = (y - y0) / bh;
+          const exL = (nx - 0.395) / 0.040, eyL = (ny - 0.345) / 0.028;
+          const exR = (nx - 0.610) / 0.040, eyR = (ny - 0.345) / 0.028;
+          if (exL * exL + eyL * eyL < 1) eye = 1;
+          else if (exR * exR + eyR * eyR < 1) eye = 2;
+        } else {
+          // rough eye boxes (face-relative)
+          const exL = (pxX + 0.17) / 0.12, eyL = (pxY - 0.14) / 0.07;
+          const exR = (pxX - 0.17) / 0.12, eyR = (pxY - 0.14) / 0.07;
+          if (exL * exL + eyL * eyL < 1) eye = 1;
+          else if (exR * exR + eyR * eyR < 1) eye = 2;
+        }
         pts.push({
           x: pxX + rnd(-unit * 0.08, unit * 0.08),
           y: pxY + rnd(-unit * 0.08, unit * 0.08),
@@ -351,24 +404,27 @@
       }
     }
 
-    /* shoulders — a widening slab below the jaw, same palette */
-    const faceBottom = (cyPix - y1) * unit;
-    for (let i = 0; i < 1600; i++) {
-      const t = Math.random();
-      const y = faceBottom - 0.02 - t * 0.48;
-      const halfW = 0.14 + 0.78 * Math.pow(t, 0.72);
-      const x = rnd(-halfW, halfW);
-      const z = rnd(-0.13, 0.13) * (1 - Math.abs(x) / halfW * 0.6);
-      const tt = 0.12 + t * 0.1 + Math.random() * 0.08;
-      const idx = Math.min(ASCII_RAMP_LEN - 1, Math.max(0, Math.floor(tt * (ASCII_RAMP_LEN - 1))));
-      const v = Math.round(35 + tt * 160);
-      pts.push({
-        x, y, z,
-        color: `rgb(${v},${v},${Math.min(255, v + 6)})`,
-        bright: rnd(0.28, 0.5),
-        ch: ASCII_RAMP[idx],
-        lum: tt,
-      });
+    /* The old face-only cut-out needs a synthetic shoulder slab. The full
+       photo already contains the neck, shirt and shoulders. */
+    if (!fullPhoto) {
+      const faceBottom = (cyPix - y1) * unit;
+      for (let i = 0; i < 1600; i++) {
+        const t = Math.random();
+        const y = faceBottom - 0.02 - t * 0.48;
+        const halfW = 0.14 + 0.78 * Math.pow(t, 0.72);
+        const x = rnd(-halfW, halfW);
+        const z = rnd(-0.13, 0.13) * (1 - Math.abs(x) / halfW * 0.6);
+        const tt = 0.12 + t * 0.1 + Math.random() * 0.08;
+        const idx = Math.min(ASCII_RAMP_LEN - 1, Math.max(0, Math.floor(tt * (ASCII_RAMP_LEN - 1))));
+        const v = Math.round(35 + tt * 160);
+        pts.push({
+          x, y, z,
+          color: `rgb(${v},${v},${Math.min(255, v + 6)})`,
+          bright: rnd(0.28, 0.5),
+          ch: ASCII_RAMP[idx],
+          lum: tt,
+        });
+      }
     }
 
     return pts;

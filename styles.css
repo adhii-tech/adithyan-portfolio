@@ -796,4 +796,72 @@ main { position: relative; z-index: 1; }
   .grain { animation: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
   .panel { transition: opacity 0.2s ease; }
+  .project-row__body, .project-row__title, .project-row__media img { transition: none; }
+}
+
+/* ---------- site-wide kurachudii animation (non-face) ---------- */
+
+.project-row__body { transition: transform 0.5s var(--ease); }
+.project-row__title { transition: transform 0.5s var(--ease), color 0.25s ease; }
+.project-row:hover .project-row__body { transform: translateX(8px); }
+.project-row:hover .project-row__title { transform: translateX(8px); }
+.project-row__link { transition: color 0.25s, border-color 0.25s, transform 0.5s var(--ease); }
+.project-row:hover .project-row__link { transform: translateX(6px); }
+
+.pill { transition: background 0.25s, border-color 0.25s, transform 0.25s; }
+.pill:hover { transform: translateY(-1px); }
+.btn { transition: background 0.25s, color 0.25s, transform 0.25s; }
+.btn:hover { transform: translateY(-1px); }
+.link { transition: color 0.25s, border-color 0.25s, transform 0.25s; }
+.link:hover { transform: translateX(3px); }
+
+/* ---------- custom mouse cursor ---------- */
+
+#cursorDot, #cursorRing {
+  position: fixed;
+  left: 0; top: 0;
+  pointer-events: none;
+  z-index: 9999;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  will-change: left, top, transform;
+}
+
+#cursorDot {
+  width: 6px; height: 6px;
+  background: #F2EDE4;
+  mix-blend-mode: difference;
+}
+
+#cursorRing {
+  width: 34px; height: 34px;
+  border: 1px solid rgba(242, 237, 228, 0.5);
+  transition: opacity 0.25s ease, width 0.25s var(--ease), height 0.25s var(--ease), border-color 0.25s ease;
+}
+
+html.has-custom-cursor,
+html.has-custom-cursor * { cursor: none !important; }
+
+html.has-custom-cursor.cursor-active #cursorRing {
+  width: 46px; height: 46px;
+  border-color: #D9764A;
+}
+
+html.has-custom-cursor.cursor-down #cursorDot {
+  transform: translate(-50%, -50%) scale(0.5);
+}
+
+html.has-custom-cursor.cursor-down #cursorRing {
+  width: 28px; height: 28px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #cursorDot, #cursorRing { transition: none; }
+}
+
+@media (pointer: coarse) {
+  #cursorDot, #cursorRing { display: none; }
+  html.has-custom-cursor, html.has-custom-cursor * { cursor: auto !important; }
 }
