@@ -281,7 +281,7 @@
   }
 
   async function loadPortrait(sprites) {
-    const sources = ["assets/portrait-full.jpg", "assets/portrait.png", "assets/portrait.jpg", "assets/portrait.webp", "portrait.png"];
+    const sources = ["assets/portrait-full.jpg?v=2", "assets/portrait.png", "assets/portrait.jpg", "assets/portrait.webp", "portrait.png"];
     let img = null;
     for (const src of sources) {
       try {
