@@ -542,6 +542,39 @@ main { position: relative; z-index: 1; }
   gap: 8px;
 }
 
+/* ---------- playground ---------- */
+
+.playground {
+  position: relative;
+  z-index: 2;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding-top: clamp(64px, 8vw, 96px);
+}
+
+.playground .sec-head {
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: clamp(24px, 4vw, 40px);
+}
+
+.playground__stage {
+  position: relative;
+  height: clamp(340px, 46vh, 520px);
+  border-top: 1px solid var(--line);
+  overflow: hidden;
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(242, 237, 228, 0.035), transparent 60%),
+    var(--bg);
+}
+
+.playground__stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+}
+
 /* ---------- contact ---------- */
 
 .contact__title {

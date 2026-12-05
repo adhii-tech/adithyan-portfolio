@@ -37,7 +37,7 @@
   let down = false;
   let visible = false;
 
-  const HOVER_SEL = "a, button, .pill, .btn, .project-row, .panel, .topbar, .contact__mail, .socials a, .nav__links a, .logo";
+  const HOVER_SEL = "a, button, .pill, .btn, .project-row, .panel, .topbar, .contact__mail, .socials a, .nav__links a, .logo, .playground__stage";
 
   function setPos(el, x, y) {
     el.style.left = x + "px";
